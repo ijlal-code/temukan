@@ -7,54 +7,42 @@ use App\Models\Berkas;
 
 class BerkasController extends Controller
 {
-    // Halaman Utama: List Berkas & Generate QR
-    public function index()
-    {
+    public function index() {
         $data_berkas = Berkas::latest()->get();
         return view('berkas.index', compact('data_berkas'));
     }
 
-    // Simpan Berkas Baru
-   public function store(Request $request)
-{
-    // 1. Validasi input
-    $validatedData = $request->validate([
-        'nama_berkas' => 'required',
-        'kode_unik'   => 'required|unique:berkas,kode_unik'
-    ]);
+    public function store(Request $request) {
+        $request->validate([
+            'nama_berkas' => 'required',
+            'kode_unik' => 'required|unique:berkas,kode_unik'
+        ]);
+        Berkas::create($request->all());
+        return redirect()->back();
+    }
 
-    // 2. Simpan HANYA data yang sudah divalidasi (nama_berkas & kode_unik)
-    // _token otomatis tidak ikut
-    Berkas::create($validatedData);
+    // Fungsi Update Nama
+    public function update(Request $request, $id) {
+        $berkas = Berkas::findOrFail($id);
+        $berkas->update(['nama_berkas' => $request->nama_berkas]);
+        return redirect()->back()->with('success', 'Nama berkas diperbarui');
+    }
 
-    return back()->with('success', 'Berkas berhasil dibuat!');
-}
+    // Fungsi Hapus Berkas
+    public function destroy($id) {
+        Berkas::destroy($id);
+        return redirect()->back()->with('success', 'Berkas dihapus');
+    }
 
-    // Halaman Scanner
-    public function scanPage()
-    {
+    public function scan() {
         return view('berkas.scan');
     }
 
-    // API untuk Cek Validitas QR (Dipanggil via AJAX)
-    public function checkQr(Request $request)
-    {
-        $kode = $request->kode;
-        
-        // Cek apakah kode ada di database
-        $berkas = Berkas::where('kode_unik', $kode)->first();
-
+    public function checkQR(Request $request) {
+        $berkas = Berkas::where('kode_unik', $request->kode)->first();
         if ($berkas) {
-            return response()->json([
-                'status' => 'found',
-                'message' => 'Berkas Valid!',
-                'data' => $berkas
-            ]);
-        } else {
-            return response()->json([
-                'status' => 'not_found',
-                'message' => 'Berkas Tidak Dikenal'
-            ]);
+            return response()->json(['status' => 'found', 'data' => $berkas]);
         }
+        return response()->json(['status' => 'not_found']);
     }
 }

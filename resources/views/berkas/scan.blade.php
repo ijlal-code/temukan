@@ -3,136 +3,92 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Scanner Realtime</title>
+    <title>Realtime Scanner</title>
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
-    <style>
-        body { font-family: sans-serif; text-align: center; background: #f4f4f4; padding: 20px; }
-        
-        #reader { 
-            width: 100%; 
-            max-width: 500px; 
-            margin: 0 auto; 
-            border-radius: 10px;
-            overflow: hidden;
-            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-        }
-
-        /* Kotak Hasil */
-        #result-box { 
-            margin-top: 20px; 
-            padding: 20px; 
-            border-radius: 8px; 
-            font-size: 1.2rem; 
-            font-weight: bold; 
-            min-height: 60px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.3s ease;
-            background: #fff;
-            color: #555;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-
-        /* Warna Status */
-        .status-idle { background: #fff; border: 2px solid #ddd; }
-        .status-found { background-color: #28a745; color: white; border: 2px solid #1e7e34; transform: scale(1.02); }
-        .status-notfound { background-color: #dc3545; color: white; border: 2px solid #bd2130; }
-        
-        .btn-back { margin-bottom: 20px; display: inline-block; text-decoration: none; color: #333; }
-    </style>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>#reader { border: none !important; }</style>
 </head>
-<body>
+<body class="bg-gray-900 min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md">
+        <div class="bg-white rounded-3xl p-6 shadow-2xl overflow-hidden text-center">
+            <h2 class="text-xl font-bold mb-4">Scanner Berkas</h2>
+            
+            <div id="reader" class="rounded-2xl overflow-hidden bg-gray-100"></div>
 
-    <a href="{{ route('home') }}" class="btn-back">← Kembali ke Dashboard</a>
-    <h2>SCANNER REALTIME</h2>
+            <div id="result-box" class="mt-4 p-4 rounded-xl font-medium bg-gray-50 text-gray-500 border">
+                Arahkan kamera ke QR Code
+            </div>
 
-    <div id="reader"></div>
+            <button id="btn-stop" onclick="stopAlarm()" class="hidden w-full mt-4 py-4 bg-red-600 text-white font-bold rounded-xl animate-pulse">
+                🛑 MATIKAN ALARM & SCAN LAGI
+            </button>
 
-    <div id="result-box" class="status-idle">
-        Arahkan kamera ke QR Code...
+            <a href="{{ route('home') }}" class="block mt-6 text-sm text-gray-400 hover:text-indigo-600 transition">Kembali ke Dashboard</a>
+        </div>
     </div>
 
-    <audio id="alarmSound" src="{{ asset('audio/alarm.mp3') }}"></audio>
+    <audio id="alarmSound" src="{{ asset('audio/alarm.mp3') }}" loop></audio>
 
     <script>
-        const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
         const alarm = document.getElementById('alarmSound');
+        const btnStop = document.getElementById('btn-stop');
         const resultBox = document.getElementById('result-box');
-        
-        // VARIABLE PENTING: Untuk mencegah spam scan
-        let isProcessing = false; 
+        let isProcessing = false;
 
-        function onScanSuccess(decodedText, decodedResult) {
-            // 1. Jika sedang memproses scan sebelumnya, abaikan scan baru ini
+        function onScanSuccess(decodedText) {
             if (isProcessing) return;
+            isProcessing = true; // Mengunci scanner agar tidak memproses berulang
 
-            // 2. Kunci proses agar tidak scan berulang-ulang secepat kilat
-            isProcessing = true;
-
-            // Tampilkan status "Memeriksa..." (Opsional, agar terlihat responsif)
-            // resultBox.innerText = "Memeriksa..."; 
-
-            // 3. Kirim ke Server
             fetch("{{ route('check.qr') }}", {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
-                    "X-CSRF-TOKEN": csrfToken
+                    "X-CSRF-TOKEN": document.querySelector('meta[name="csrf-token"]').content
                 },
                 body: JSON.stringify({ kode: decodedText })
             })
-            .then(response => response.json())
+            .then(res => res.json())
             .then(data => {
-                if(data.status === 'found') {
-                    // --- JIKA COCOK ---
+                if (data.status === 'found') {
+                    resultBox.innerHTML = `✅ DITEMUKAN:<br><span class="text-xl">${data.data.nama_berkas}</span>`;
+                    resultBox.className = 'mt-4 p-4 rounded-xl font-bold bg-green-600 text-white';
                     
-                    // A. Update Tampilan Body
-                    resultBox.innerHTML = `✅ DITEMUKAN: <br>${data.data.nama_berkas}`;
-                    resultBox.className = 'status-found'; // Ubah warna jadi hijau
-                    
-                    // B. Bunyikan Alarm Langsung
-                    // Reset audio ke awal biar kalau scan cepat bunyinya tidak terpotong
-                    alarm.currentTime = 0; 
-                    alarm.play().catch(e => console.log("Audio error:", e));
-
+                    // Bunyikan alarm terus-menerus
+                    alarm.play();
+                    btnStop.classList.remove('hidden');
                 } else {
-                    // --- JIKA TIDAK DIKENAL ---
-                    resultBox.innerHTML = `❌ TIDAK TERDAFTAR: <br>${decodedText}`;
-                    resultBox.className = 'status-notfound'; // Ubah warna jadi merah
+                    resultBox.innerHTML = `❌ TIDAK TERDAFTAR:<br>${decodedText}`;
+                    resultBox.className = 'mt-4 p-4 rounded-xl font-bold bg-red-600 text-white';
+                    
+                    // Buka kunci setelah 2 detik untuk scan ulang jika tidak ditemukan
+                    setTimeout(() => {
+                        isProcessing = false;
+                        resetUI();
+                    }, 2000);
                 }
             })
-            .catch(error => {
-                console.error('Error:', error);
-                resultBox.innerText = "Error Koneksi";
-            })
-            .finally(() => {
-                // 4. BUKA KUNCI (COOLDOWN)
-                // Beri jeda 2 detik (2000ms) sebelum boleh scan lagi.
-                // Ini mencegah alarm bunyi 'tet-tet-tet' terlalu cepat.
-                setTimeout(() => {
-                    isProcessing = false;
-                    
-                    // Opsional: Kembalikan tampilan ke "Siap Scan" setelah 3 detik
-                    // resultBox.className = 'status-idle';
-                    // resultBox.innerText = "Siap Scan...";
-                }, 2000); 
+            .catch(() => {
+                isProcessing = false;
+                alert("Error koneksi");
             });
         }
 
-        // Konfigurasi Scanner
-        let html5QrcodeScanner = new Html5QrcodeScanner(
-            "reader", 
-            { 
-                fps: 10, // Frame per second (kecepatan scan)
-                qrbox: { width: 250, height: 250 },
-                aspectRatio: 1.0
-            },
-            /* verbose= */ false
-        );
-        
-        html5QrcodeScanner.render(onScanSuccess);
+        function stopAlarm() {
+            alarm.pause();
+            alarm.currentTime = 0;
+            btnStop.classList.add('hidden');
+            isProcessing = false; // Membuka kunci scanner untuk pemindaian berikutnya
+            resetUI();
+        }
+
+        function resetUI() {
+            resultBox.innerText = "Arahkan kamera ke QR Code";
+            resultBox.className = 'mt-4 p-4 rounded-xl font-medium bg-gray-50 text-gray-500 border';
+        }
+
+        let scanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
+        scanner.render(onScanSuccess);
     </script>
 </body>
 </html>
